@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Computer Vision Review</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <span class="lbl">Computer vision · S0 Image formation · my review notes</span>
+  <ul class="road" aria-label="Lessons">
+    <li class="on">1 · What is an image</li><li>2 · Colour spaces</li><li>3 · Pinhole camera</li><li>4 · Sampling and aliasing</li><li>5 · Histograms and point operations</li>
+  </ul>
+  <div class="hero">
+    <div>
+      <h1>An image is a grid of numbers</h1>
+      <p>A camera looks at a continuous world and writes down a measurement of light at a fixed grid of points. Each measurement is a <b>pixel</b>. Drag the slider: the scene on the left is the same "world", sampled with more and more pixels.</p>
+      <label class="lbl" for="res">Resolution: <span id="resv" class="num"></span></label>
+      <input id="res" type="range" min="4" max="128" value="12">
+    </div>
+    <div class="scenes">
+      <figure><canvas id="world" class="px" width="256" height="256"></canvas><figcaption>The "world" (very fine sampling)</figcaption></figure>
+      <figure><canvas id="samp" class="px"></canvas><figcaption id="sampcap">What the camera stores</figcaption></figure>
+    </div>
+  </div>
+</div></header>
+
+<section class="band" id="pixels"><div class="wrap two">
+  <div>
+    <h2>Pixels and grey values (0 to 255)</h2>
+    <p>Start with a grey (black and white) image. Each pixel stores <b>one number</b>, the brightness. With 8 bits per pixel, the number is an integer from <code>0</code> (black) to <code>255</code> (white), so 256 possible values.</p>
+    <p>The grid on the right is our scene shrunk to 10 × 10 pixels, with the real value written in each pixel. This is literally all the computer sees.</p>
+    <div class="ex"><b>Example</b>A pixel with value 0 is pure black, 128 is middle grey, 255 is pure white. The sun is bright, so its pixels are high (around 200). The dark hill is low (around 90).</div>
+    <h3>Rows and columns: the indexing trap</h3>
+    <p>There are two ways to name the same pixel:</p>
+    <ul>
+      <li><b>NumPy (row, column):</b> <code>img[r, c]</code>. Row first, counted downward from the top.</li>
+      <li><b>Geometry (x, y):</b> x goes right (that's the column), y goes down (that's the row). So <code>x = c</code>, <code>y = r</code>.</li>
+    </ul>
+    <div class="ex"><b>Example</b><code>img[2, 3]</code> is row 2, column 3. In (x, y) form, the same pixel is <code>(3, 2)</code>. The numbers swap! Indexes start at 0, so row 2 is the <i>third</i> row.</div>
+    <p>Click any pixel to see both names.</p>
+  </div>
+  <div>
+    <div class="grid" id="grid" role="grid" aria-label="10 by 10 grey image"></div>
+    <div class="readout" id="readout">Click a pixel</div>
+  </div>
+</div></section>
+
+<section class="band" id="bits"><div class="wrap two">
+  <div>
+    <h2>Bit depth: how many shades?</h2>
+    <p><b>Bit depth</b> is how many bits store one value. With <i>b</i> bits, a pixel can take <b>2<sup>b</sup></b> different levels.</p>
+    <ul>
+      <li>1 bit → 2 levels (black or white only)</li>
+      <li>2 bits → 4 levels: 0, 85, 170, 255</li>
+      <li>8 bits → 256 levels (normal photos, type <code>uint8</code>)</li>
+      <li>16 bits → 65,536 levels (medical and scientific images)</li>
+    </ul>
+    <div class="ex"><b>Example</b>Drop to 3 bits: the smooth sky turns into visible stripes ("banding"), because only 8 shades are left to draw it.</div>
+  </div>
+  <div>
+    <label class="lbl" for="bd">Bits per pixel: <span id="bdv" class="num"></span></label>
+    <input id="bd" type="range" min="1" max="8" value="3">
+    <canvas id="bdimg" class="px" style="max-width:420px"></canvas>
+    <canvas id="bdstrip" style="width:100%;max-width:420px;height:34px;display:block;margin-top:10px;image-rendering:pixelated;border-radius:4px"></canvas>
+    <p class="lbl" id="bdlv"></p>
+  </div>
+</div></section>
+
+<section class="band" id="color"><div class="wrap two">
+  <div>
+    <h2>Colour: three numbers per pixel</h2>
+    <p>A colour image stores <b>three values per pixel</b>: how much <span style="color:var(--r);font-weight:600">Red</span>, <span style="color:var(--g);font-weight:600">Green</span> and <span style="color:var(--b);font-weight:600">Blue</span> light. Each is 0 to 255. Mixing them makes every colour on your screen.</p>
+    <div class="ex"><b>Examples</b><code>(255, 0, 0)</code> red · <code>(255, 255, 0)</code> yellow (red + green light) · <code>(0, 0, 0)</code> black · <code>(255, 255, 255)</code> white · <code>(128, 128, 128)</code> grey (all three equal = no colour).</div>
+    <div class="mix">
+      <div class="sw" id="sw"></div>
+      <div>
+        <label class="lbl" for="mr">R <span id="mrv" class="num"></span></label><input id="mr" type="range" min="0" max="255" value="255" style="accent-color:var(--r)">
+        <label class="lbl" for="mg">G <span id="mgv" class="num"></span></label><input id="mg" type="range" min="0" max="255" value="140" style="accent-color:var(--g)">
+        <label class="lbl" for="mb">B <span id="mbv" class="num"></span></label><input id="mb" type="range" min="0" max="255" value="0" style="accent-color:var(--b)">
+      </div>
+    </div>
+    <div class="pre" id="pre"></div>
+  </div>
+  <div>
+    <h3 style="margin-top:0">One image, three channels</h3>
+    <p>The colour image is really three grey images stacked. Each channel is shown here as grey: bright means "a lot of that colour".</p>
+    <div class="ch">
+      <figure><canvas id="c0" class="px"></canvas><figcaption>Original (R,G,B together)</figcaption></figure>
+      <figure><canvas id="c1" class="px"></canvas><figcaption>R channel: the red roof and yellow sun are bright</figcaption></figure>
+      <figure><canvas id="c2" class="px"></canvas><figcaption>G channel: the hills are bright</figcaption></figure>
+      <figure><canvas id="c3" class="px"></canvas><figcaption>B channel: the sky is bright, the sun is dark</figcaption></figure>
+    </div>
+  </div>
+</div></section>
+
+<section class="band" id="shape"><div class="wrap two">
+  <div>
+    <h2>The shape H × W × C</h2>
+    <p>Every image is an array with shape <code>(H, W, C)</code>:</p>
+    <ul>
+      <li><b>H</b> = height = number of rows</li>
+      <li><b>W</b> = width = number of columns</li>
+      <li><b>C</b> = channels: 1 for grey, 3 for RGB (4 if there is an alpha/transparency channel)</li>
+    </ul>
+    <p><b>Resolution</b> is W × H (often said width first, like "1920 × 1080"), but NumPy writes the shape <b>height first</b>: <code>(1080, 1920, 3)</code>.</p>
+    <div class="ex"><b>Example</b>A 1920 × 1080 colour photo, 8 bits: 1080 × 1920 × 3 = 6,220,800 values. Each value is 1 byte, so about 6.2 MB uncompressed. JPEG files are much smaller because they are compressed.</div>
+  </div>
+  <div>
+    <div class="calc">
+      <label>H (rows)<input id="h" type="number" min="1" value="1080"></label>
+      <label>W (columns)<input id="w" type="number" min="1" value="1920"></label>
+      <label>C (channels)<select id="c"><option value="1">1 (grey)</option><option value="3" selected>3 (RGB)</option><option value="4">4 (RGBA)</option></select></label>
+      <label>Bit depth<select id="bt"><option value="8" selected>8 bits</option><option value="16">16 bits</option></select></label>
+    </div>
+    <div class="pre" id="szpre"></div>
+    <div class="big num" id="sz"></div>
+    <p class="lbl" id="szd"></p>
+  </div>
+</div></section>
+
+<section class="band" id="code"><div class="wrap">
+  <h2>In Python</h2>
+  <div class="code"><button data-copy="py1">Copy</button><pre id="py1">import numpy as np
+
+img = np.zeros((4, 6), dtype=np.uint8)  # grey image: 4 rows, 6 columns, all black
+img[1, 2] = 255          # row 1, column 2 becomes white  (x=2, y=1)
+print(img.shape)         # (4, 6)  -> (H, W)
+
+color = np.zeros((4, 6, 3), dtype=np.uint8)
+color[0, 0] = [255, 0, 0]   # top-left pixel is red
+color[:, :, 2] = 255        # add blue to every pixel -> top-left is now (255, 0, 255) magenta
+print(color.shape)          # (4, 6, 3) -> (H, W, C)
+
+# Trap: uint8 wraps around
+a = np.uint8(250)
+print(a + np.uint8(10))     # 4, not 260!  (260 - 256)</pre></div>
+  <h3>Reading a real photo</h3>
+  <div class="code"><button data-copy="py2">Copy</button><pre id="py2">import cv2
+
+img = cv2.imread("photo.jpg")               # shape (H, W, 3), but in BGR order!
+rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)  # convert to RGB first
+h, w, c = rgb.shape
+print(h, w, c)          # e.g. 3024 4032 3
+print(rgb[0, 0])        # [R G B] of the top-left pixel</pre></div>
+</div></section>
+
+<section class="band" id="quiz"><div class="wrap">
+  <h2>Check yourself</h2>
+  <div id="qz"></div>
+  <p class="lbl" id="score"></p>
+</div></section>
+
+<section class="band" id="leetcode" data-leetcode-lesson="1"><div class="wrap">
+  <h2>Practise on LeetCode</h2>
+  <p>On LeetCode an image is just a 2D grid <code>image[i][j]</code>: row <code>i</code>, column <code>j</code>, exactly like <code>img[r, c]</code>. These problems train the reflexes from this lesson. Do them in this order and tick each one when you solve it.</p>
+  <div class="lc-bar">
+    <div class="prog"><div class="track"><div class="fill"></div></div><div class="txt"></div></div>
+    <div class="filt" role="group" aria-label="Filter problems"><button data-f="all">All</button><button data-f="todo">To do</button><button data-f="done">Solved</button></div>
+    <button data-export>Export progress</button>
+  </div>
+  <ul class="lc"></ul>
+  <div class="exp" hidden>
+    <p style="margin-top:0">Your ticks are saved in this browser only. To keep them for good, replace <code>data/leetcode.js</code> in the repo with this text, then commit and push.</p>
+    <textarea readonly aria-label="Updated data/leetcode.js"></textarea>
+    <div class="row"><button data-copyexp>Copy</button><button data-closeexp>Close</button></div>
+  </div>
+</div></section>
+
+<section class="band" id="recap"><div class="wrap">
+  <h2>Lesson 1 in five lines</h2>
+  <ol>
+    <li>A digital image is a <b>sampled</b> version of a continuous scene: a grid of pixels.</li>
+    <li>8-bit pixel = integer 0 to 255 (black to white). <i>b</i> bits give 2<sup>b</sup> levels.</li>
+    <li>Grey: one number per pixel. RGB: three numbers per pixel (three channels).</li>
+    <li>Shape is <code>(H, W, C)</code>: rows, columns, channels. Height comes first in NumPy.</li>
+    <li><code>img[r, c]</code> is the pixel at <code>(x, y) = (c, r)</code>. Mixing the two causes most beginner bugs.</li>
+  </ol>
+</div></section>
+
+<script src="data/leetcode.js"></script>
+<script src="js/leetcode.js"></script>
+<script src="js/lesson1.js"></script>
+</body>
+</html>
